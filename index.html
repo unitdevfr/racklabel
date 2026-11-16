@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RackLabel Studio - Étiquetage Lisses & Rayonnages Logistiques</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- QRCode.js (Optionnel future évolution) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        industrial: {
+                            50: '#f8fafc',
+                            100: '#f1f5f9',
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            safety: '#ffb703',
+                            amber: '#f59e0b'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'Consolas', 'monospace'],
+                        industrial: ['Arial Black', 'Impact', 'Trebuchet MS', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* ========================================================
+           FEUILLE DE STYLE IMPRESSION ULTRA-ROBUSTE POUR PDF A4
+           ======================================================== */
+        @page {
+            size: A4 portrait;
+            margin: 6mm 6mm 6mm 6mm;
+        }
+
+        @media print {
+            /* Force l'application des couleurs d'arrière-plan et contours */
+            html, body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                height: auto !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            /* Masquage de TOUTE l'interface utilisateur */
+            .no-print, header, aside, #screen-controls, #toast, #modal-import, #modal-confirm, .banner-alert {
+                display: none !important;
+            }
+
+            /* Affichage exclusif du conteneur d'impression */
+            #screen-workspace {
+                display: none !important;
+            }
+
+            #print-container {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            .print-page-a4 {
+                display: block !important;
+                page-break-after: always !important;
+                break-after: page !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                margin: 0 auto !important;
+                background: #ffffff !important;
+                box-shadow: none !important;
+                border: none !important;
+                overflow: hidden !important;
+            }
+        }
+
+        /* Styles d'aperçu écran */
+        .sheet-shadow {
+            box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.25), 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Repères de coupe massicot */
+        .crop-mark {
+            position: absolute;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .crop-mark-tl { top: -2.5mm; left: -2.5mm; border-right: 0.25mm solid #64748b; border-bottom: 0.25mm solid #64748b; width: 3mm; height: 3mm; }
+        .crop-mark-tr { top: -2.5mm; right: -2.5mm; border-left: 0.25mm solid #64748b; border-bottom: 0.25mm solid #64748b; width: 3mm; height: 3mm; }
+        .crop-mark-bl { bottom: -2.5mm; left: -2.5mm; border-right: 0.25mm solid #64748b; border-top: 0.25mm solid #64748b; width: 3mm; height: 3mm; }
+        .crop-mark-br { bottom: -2.5mm; right: -2.5mm; border-left: 0.25mm solid #64748b; border-top: 0.25mm solid #64748b; width: 3mm; height: 3mm; }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- TOP HEADER / BARRE D'OUTILS PRINCIPALE -->
+    <header class="no-print bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-40 shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="p-2 bg-amber-500 rounded-lg text-slate-950 font-black flex items-center justify-center shadow">
+                    <i data-lucide="tag" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base font-bold leading-none flex items-center gap-2">
+                        RackLabel Studio <span class="text-xs px-2 py-0.5 bg-amber-400 text-slate-950 font-black rounded">PRO</span>
+                        <span class="text-[11px] font-semibold text-slate-300 hidden sm:inline">| Étiquetage Lisses de Rayonnage</span>
+                    </h1>
+                    <p class="text-[11px] text-amber-300/90 mt-0.5">Contrôle visuel picking manuel sans référence sur le rack</p>
+                </div>
+            </div>
+
+            <!-- ACTIONS D'IMPRESSION DIRECTE -->
+            <div class="flex items-center space-x-2">
+                <button onclick="loadSampleData()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded border border-slate-700 flex items-center gap-1.5 transition">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span>Exemple F</span>
+                </button>
+
+                <!-- BOUTON D'IMPRESSION DIRECTE -->
+                <button onclick="triggerPrint('direct')" class="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black rounded shadow flex items-center gap-1.5 transition transform active:scale-95">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>Imprimer en PDF (A4)</span>
+                </button>
+
+                <!-- BOUTON DE SECOURS NOUVEL ONGLET -->
+                <button onclick="triggerPrint('popup')" title="Ouvre la planche complète dans un nouvel onglet autonome sans contrainte d'iFrame" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold rounded border border-amber-500/40 flex items-center gap-1.5 transition">
+                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                    <span class="hidden md:inline">Ouvrir la planche dans un nouvel onglet</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- BANNIÈRE CONSEIL IMPRESSION & LOGISTIQUE -->
+    <div class="no-print banner-alert bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 flex-shrink-0"></i>
+            <span><strong>Astuce Impression PDF :</strong> Dans la fenêtre d'impression, cochez <strong>« Graphiques d'arrière-plan »</strong> (Background Graphics) et réglez les Marges sur <strong>« Aucune » ou « Minimales »</strong> pour conserver les couleurs.</span>
+        </div>
+        <div class="text-[11px] text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded font-mono">
+            Format A4 Standard (210 × 297 mm)
+        </div>
+    </div>
+
+    <!-- MAIN APP WRAPPER -->
+    <div id="screen-workspace" class="max-w-7xl mx-auto w-full px-3 sm:px-4 py-4 flex-1 flex flex-col lg:flex-row gap-5">
+        
+        <!-- SIDEBAR DE CONTRÔLE -->
+        <aside class="no-print w-full lg:w-[410px] flex-shrink-0 flex flex-col space-y-4">
+            
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden divide-y divide-slate-200">
+                
+                <!-- 1. MODÈLES VISUELS -->
+                <div class="p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                            <i data-lucide="layout" class="w-4 h-4 text-blue-600"></i>
+                            1. Choix du Modèle Visuel
+                        </span>
+                        <span id="badge-style-name" class="text-[10px] font-bold text-blue-800 bg-blue-100 px-2 py-0.5 rounded">Zoning Niveau</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 mb-3">
+                        <button type="button" onclick="setStyle('level_color')" id="btn-style-level_color" class="p-2 border-2 rounded-lg text-left transition flex flex-col justify-between h-16 border-blue-600 bg-blue-50/50">
+                            <div class="w-full h-3 rounded flex overflow-hidden border border-slate-300">
+                                <div class="w-1/3 bg-blue-600"></div>
+                                <div class="w-2/3 bg-white"></div>
+                            </div>
+                            <span class="text-[11px] font-bold text-slate-900 leading-none">1. Code Niveau</span>
+                        </button>
+
+                        <button type="button" onclick="setStyle('inverted')" id="btn-style-inverted" class="p-2 border-2 rounded-lg text-left transition flex flex-col justify-between h-16 border-slate-200 hover:border-slate-300">
+                            <div class="w-full h-3 rounded flex overflow-hidden border border-slate-300">
+                                <div class="w-1/3 bg-slate-900 text-white font-mono text-[7px] flex items-center justify-center">F</div>
+                                <div class="w-2/3 bg-white"></div>
+                            </div>
+                            <span class="text-[11px] font-bold text-slate-900 leading-none">2. Allée Inversée</span>
+                        </button>
+
+                        <button type="button" onclick="setStyle('poka_yoke')" id="btn-style-poka_yoke" class="p-2 border-2 rounded-lg text-left transition flex flex-col justify-between h-16 border-slate-200 hover:border-slate-300">
+                            <div class="w-full h-3 rounded flex items-center justify-between px-1 bg-white border border-slate-300">
+                                <div class="h-1.5 w-7 bg-slate-400 rounded-sm"></div>
+                                <div class="h-2.5 w-3 bg-amber-400 text-[6px] font-bold text-slate-900 flex items-center justify-center rounded-sm">48</div>
+                            </div>
+                            <span class="text-[11px] font-bold text-slate-900 leading-none">3. Clé Poka-Yoké</span>
+                        </button>
+
+                        <button type="button" onclick="setStyle('maxi')" id="btn-style-maxi" class="p-2 border-2 rounded-lg text-left transition flex flex-col justify-between h-16 border-slate-200 hover:border-slate-300">
+                            <div class="w-full h-3 rounded bg-white border-2 border-slate-900 flex items-center justify-center">
+                                <span class="text-[7px] font-black text-slate-900">F - 03 - 310</span>
+                            </div>
+                            <span class="text-[11px] font-bold text-slate-900 leading-none">4. Maxi Visibilité</span>
+                        </button>
+                    </div>
+
+                    <!-- Séparateur d'adresse -->
+                    <div class="flex items-center justify-between text-xs bg-slate-50 p-2.5 rounded border border-slate-200">
+                        <label class="font-medium text-slate-700">Séparateur d'adresse :</label>
+                        <select id="cfg-separator" onchange="updateConfigAndRender()" class="px-2 py-1 bg-white border border-slate-300 rounded text-xs font-mono font-bold">
+                            <option value=" - ">Tiret espacé [ F - 03 - 310 ]</option>
+                            <option value="-">Tiret joint [ F-03-310 ]</option>
+                            <option value=" • ">Point médian [ F • 03 • 310 ]</option>
+                            <option value=" ">Espace simple [ F 03 310 ]</option>
+                            <option value=" / ">Slash [ F / 03 / 310 ]</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 2. GESTION DE LA FLÈCHE & SÉCURITÉ POKA-YOKÉ -->
+                <div class="p-4">
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5 mb-3">
+                        <i data-lucide="move" class="w-4 h-4 text-emerald-600"></i>
+                        2. Flèche Directionnelle & Clé
+                    </span>
+
+                    <div class="space-y-3 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <!-- Type de flèche -->
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Direction de la flèche (sur lisse) :</label>
+                            <select id="cfg-arrow-dir" onchange="updateConfigAndRender()" class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded font-semibold text-slate-800">
+                                <option value="auto">Depuis les données (Spécifique par ligne)</option>
+                                <option value="up">Haut (▲) — Carton/bac posé AU-DESSUS</option>
+                                <option value="down">Bas (▼) — Carton/bac posé EN-DESSOUS</option>
+                                <option value="updown">Haut & Bas (▲▼) — Alvéole partagée / centrale</option>
+                                <option value="left">Gauche (◄)</option>
+                                <option value="right">Droite (►)</option>
+                                <option value="none">Sans flèche</option>
+                            </select>
+                        </div>
+
+                        <!-- Style et taille de la flèche -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-medium text-slate-700 mb-1">Style de flèche :</label>
+                                <select id="cfg-arrow-style" onchange="updateConfigAndRender()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded">
+                                    <option value="badge-dark">Fond sombre (Contraste)</option>
+                                    <option value="badge-light">Fond clair / Bordure</option>
+                                    <option value="minimal">Symbole seul</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-medium text-slate-700 mb-1">Taille flèche :</label>
+                                <select id="cfg-arrow-size" onchange="updateConfigAndRender()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded font-mono">
+                                    <option value="20">Petite (20px)</option>
+                                    <option value="28" selected>Normale (28px)</option>
+                                    <option value="36">Grande (36px)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Clé Poka-yoké & QR code -->
+                        <div class="flex items-center justify-between border-t border-slate-200 pt-2.5">
+                            <div>
+                                <label class="font-medium text-slate-800 block">Clé de contrôle (2 chiffres)</label>
+                                <span class="text-[10px] text-slate-500">Pour contrôle aveugle sur fiche papier</span>
+                            </div>
+                            <input type="checkbox" id="cfg-show-key" onchange="updateConfigAndRender()" checked class="w-4 h-4 text-blue-600 rounded">
+                        </div>
+
+                        <div class="flex items-center justify-between border-t border-slate-200 pt-2">
+                            <div>
+                                <label class="font-medium text-slate-800 block">QR Code (Évolution future)</label>
+                                <span class="text-[10px] text-slate-500">Encode l'adresse de lisse uniquement</span>
+                            </div>
+                            <input type="checkbox" id="cfg-show-qrcode" onchange="updateConfigAndRender()" class="w-4 h-4 text-blue-600 rounded">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. ÉTIREMENT HORIZONTAL & GÉOMÉTRIE LISSE -->
+                <div class="p-4">
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5 mb-3">
+                        <i data-lucide="maximize-2" class="w-4 h-4 text-amber-600"></i>
+                        3. Étirement Horizontal & Géométrie
+                    </span>
+
+                    <div class="space-y-3 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <!-- Curseur d'étirement horizontal de l'adresse -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="font-medium text-slate-700">Étirement horizontal de police :</label>
+                                <span id="label-scale-val" class="font-mono font-bold text-blue-700 bg-blue-100 px-1.5 rounded">125%</span>
+                            </div>
+                            <input type="range" id="cfg-scale-x" min="80" max="200" value="125" step="5" oninput="updateGeometryValues()" class="w-full cursor-pointer accent-blue-600">
+                            <div class="flex justify-between text-[10px] text-slate-400 font-mono mt-0.5">
+                                <span>80% (Compact)</span>
+                                <span>140%</span>
+                                <span>200% (Maxi lisse)</span>
+                            </div>
+                        </div>
+
+                        <!-- Espacement des caractères -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="font-medium text-slate-700">Espacement lettres (Tracking) :</label>
+                                <span id="label-spacing-val" class="font-mono font-bold text-blue-700 bg-blue-100 px-1.5 rounded">2px</span>
+                            </div>
+                            <input type="range" id="cfg-letter-spacing" min="-2" max="12" value="2" step="1" oninput="updateGeometryValues()" class="w-full cursor-pointer accent-blue-600">
+                        </div>
+
+                        <!-- Choix de typographie -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-medium text-slate-700 mb-1">Police :</label>
+                                <select id="cfg-font-family" onchange="updateConfigAndRender()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold text-xs">
+                                    <option value="Arial Black, Impact, sans-serif">Arial Black (Massif)</option>
+                                    <option value="Impact, Charcoal, sans-serif">Impact (Haute)</option>
+                                    <option value="Trebuchet MS, sans-serif">Trebuchet MS</option>
+                                    <option value="monospace">JetBrains Mono</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-medium text-slate-700 mb-1">Grosseur texte :</label>
+                                <select id="cfg-font-size" onchange="updateConfigAndRender()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs font-mono">
+                                    <option value="18">18pt (Moyen)</option>
+                                    <option value="22" selected>22pt (Grand)</option>
+                                    <option value="26">26pt (Très grand)</option>
+                                    <option value="30">30pt (Maximum)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Largeur des blocs latéraux en millimètres -->
+                        <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200">
+                            <div>
+                                <span class="text-[10px] text-slate-500 block">Bloc Gauche (Allée/Niv)</span>
+                                <div class="flex items-center gap-1">
+                                    <input type="number" id="dim-left-block" value="22" min="12" max="45" onchange="updateConfigAndRender()" class="w-full px-1.5 py-1 border rounded bg-white font-mono">
+                                    <span class="text-slate-400">mm</span>
+                                </div>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-500 block">Bloc Droit (Flèche/Clé)</span>
+                                <div class="flex items-center gap-1">
+                                    <input type="number" id="dim-right-block" value="34" min="15" max="60" onchange="updateConfigAndRender()" class="w-full px-1.5 py-1 border rounded bg-white font-mono">
+                                    <span class="text-slate-400">mm</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. GABARIT PLANCHE A4 & DIMENSIONS ÉTIQUETTE -->
+                <div class="p-4">
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5 mb-3">
+                        <i data-lucide="grid" class="w-4 h-4 text-indigo-600"></i>
+                        4. Dimensions Lisse & Planche A4
+                    </span>
+
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Format standard ou personnalisé :</label>
+                            <select id="cfg-preset" onchange="applyPresetLayout()" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded font-medium">
+                                <option value="a4_14">A4 - 14 étiquettes (105 × 38 mm - 2 col × 7 lig)</option>
+                                <option value="a4_12">A4 - 12 étiquettes (105 × 48 mm - 2 col × 6 lig)</option>
+                                <option value="a4_8">A4 - 8 grandes lisses (140 × 50 mm - 1 col × 5 lig)</option>
+                                <option value="custom">Format Personnalisé sur-mesure</option>
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded border border-slate-200 font-mono text-[11px]">
+                            <div>
+                                <span class="text-slate-500 block text-[10px]">Largeur étiquette</span>
+                                <div class="flex items-center gap-1">
+                                    <input type="number" id="dim-label-w" value="105" min="40" max="210" onchange="customDimChanged()" class="w-full px-1.5 py-1 border rounded bg-white">
+                                    <span>mm</span>
+                                </div>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block text-[10px]">Hauteur étiquette</span>
+                                <div class="flex items-center gap-1">
+                                    <input type="number" id="dim-label-h" value="38" min="20" max="150" onchange="customDimChanged()" class="w-full px-1.5 py-1 border rounded bg-white">
+                                    <span>mm</span>
+                                </div>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block text-[10px]">Colonnes × Lignes</span>
+                                <div class="flex items-center gap-1">
+                                    <input type="number" id="dim-cols" value="2" min="1" max="4" onchange="customDimChanged()" class="w-12 px-1 py-1 border rounded bg-white">
+                                    <span>×</span>
+                                    <input type="number" id="dim-rows" value="7" min="1" max="14" onchange="customDimChanged()" class="w-12 px-1 py-1 border rounded bg-white">
+                                </div>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block text-[10px]">Marge haute page</span>
+                                <div class="flex items-center gap-1">
+                                    <input type="number" id="dim-margin-top" value="8" min="0" max="40" onchange="customDimChanged()" class="w-full px-1.5 py-1 border rounded bg-white">
+                                    <span>mm</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between">
+                            <label class="flex items-center gap-1.5 text-slate-700 cursor-pointer">
+                                <input type="checkbox" id="cfg-crop-marks" onchange="updateConfigAndRender()" checked class="rounded text-blue-600">
+                                <span>Repères de coupe légers (Massicot)</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. GÉNÉRATEUR AUTOMATIQUE DE SÉRIE -->
+                <div class="p-4">
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5 mb-3">
+                        <i data-lucide="wand-2" class="w-4 h-4 text-purple-600"></i>
+                        5. Génération Automatique en Série
+                    </span>
+
+                    <div class="space-y-2.5 text-xs">
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="block text-slate-600 font-medium mb-1">Allée</label>
+                                <input type="text" id="gen-aisle" value="F" class="w-full px-2 py-1.5 border border-slate-300 rounded font-bold uppercase text-center">
+                            </div>
+                            <div>
+                                <label class="block text-slate-600 font-medium mb-1">Travée de</label>
+                                <input type="number" id="gen-bay-start" value="1" min="1" max="99" class="w-full px-2 py-1.5 border border-slate-300 rounded text-center font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-slate-600 font-medium mb-1">à Travée</label>
+                                <input type="number" id="gen-bay-end" value="3" min="1" max="99" class="w-full px-2 py-1.5 border border-slate-300 rounded text-center font-mono">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="block text-slate-600 font-medium mb-1">Empl. Début</label>
+                                <input type="number" id="gen-slot-start" value="301" class="w-full px-2 py-1.5 border border-slate-300 rounded font-mono text-center">
+                            </div>
+                            <div>
+                                <label class="block text-slate-600 font-medium mb-1">Empl. Fin</label>
+                                <input type="number" id="gen-slot-end" value="306" class="w-full px-2 py-1.5 border border-slate-300 rounded font-mono text-center">
+                            </div>
+                            <div>
+                                <label class="block text-slate-600 font-medium mb-1">Niveau</label>
+                                <input type="number" id="gen-level-num" value="3" min="1" max="9" class="w-full px-2 py-1.5 border border-slate-300 rounded text-center font-mono font-bold">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 pt-1">
+                            <div>
+                                <label class="block text-slate-600 font-medium mb-1">Flèche par défaut</label>
+                                <select id="gen-arrow-choice" class="w-full px-2 py-1.5 border border-slate-300 rounded bg-white text-xs font-semibold">
+                                    <option value="up">Haut (▲)</option>
+                                    <option value="down">Bas (▼)</option>
+                                    <option value="updown">Haut & Bas (▲▼)</option>
+                                    <option value="alternate" selected>Alternée (▲ puis ▼)</option>
+                                    <option value="none">Sans flèche</option>
+                                </select>
+                            </div>
+                            <div class="flex items-center pt-4">
+                                <label class="flex items-center gap-1.5 text-slate-700 cursor-pointer">
+                                    <input type="checkbox" id="gen-pad-bay" checked class="rounded text-blue-600">
+                                    <span>Travée '01' (2 chiffres)</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="flex gap-2 pt-1">
+                            <button type="button" onclick="generateBatchSeries(false)" class="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded shadow transition flex items-center justify-center gap-1.5">
+                                <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-amber-400"></i>
+                                <span>Ajouter à la liste</span>
+                            </button>
+                            <button type="button" onclick="generateBatchSeries(true)" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded transition" title="Remplacer toutes les étiquettes existantes">
+                                Remplacer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 6. IMPORT / EXCEL & GESTION -->
+                <div class="p-4 bg-slate-50/70">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-slate-600 uppercase">Données (<span id="count-labels-badge" class="font-bold text-blue-600">0</span>)</span>
+                        <div class="space-x-1">
+                            <button onclick="exportCSV()" class="px-2 py-0.5 text-[11px] bg-white border border-slate-300 rounded hover:bg-slate-50 text-slate-700">Export CSV</button>
+                            <button onclick="confirmClearAll()" class="px-2 py-0.5 text-[11px] bg-red-50 text-red-700 border border-red-200 rounded hover:bg-red-100 font-semibold">Vider</button>
+                        </div>
+                    </div>
+                    <button onclick="toggleImportModal()" class="w-full py-2 text-xs bg-white hover:bg-slate-100 border border-slate-300 rounded font-bold text-slate-700 flex items-center justify-center gap-1.5 transition shadow-sm">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+                        <span>Copier-Coller depuis Excel / CSV</span>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ESPACE DE VISUALISATION WYSIWYG -->
+        <main class="flex-1 flex flex-col min-w-0">
+            
+            <!-- ONGLET ET STATUT -->
+            <div class="no-print bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div class="flex items-center space-x-1 bg-slate-100 p-1 rounded-lg">
+                    <button onclick="switchTab('sheet')" id="tab-btn-sheet" class="px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-sm">
+                        <i data-lucide="sheet" class="w-4 h-4 text-amber-500"></i>
+                        <span>Planche A4 Réelle</span>
+                    </button>
+                    <button onclick="switchTab('zoom')" id="tab-btn-zoom" class="px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                        <i data-lucide="zoom-in" class="w-4 h-4 text-blue-500"></i>
+                        <span>Loupe 1 Étiquette</span>
+                    </button>
+                    <button onclick="switchTab('table')" id="tab-btn-table" class="px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                        <i data-lucide="list" class="w-4 h-4 text-emerald-500"></i>
+                        <span>Tableau (<span id="tab-count-indicator">0</span>)</span>
+                    </button>
+                </div>
+
+                <!-- Indicateur de planches et pagination -->
+                <div id="sheet-controls" class="flex items-center space-x-3 text-xs">
+                    <div class="flex items-center gap-1 text-slate-600 bg-amber-50 border border-amber-200 px-2 py-1 rounded">
+                        <span id="stat-labels-per-page" class="font-bold text-amber-900">14</span> étiquettes/page
+                    </div>
+
+                    <div class="flex items-center space-x-1">
+                        <button onclick="prevPage()" class="p-1 border rounded bg-white hover:bg-slate-50 disabled:opacity-30" id="btn-prev-page">
+                            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                        </button>
+                        <span class="font-bold text-slate-800 px-1 font-mono">Page <span id="cur-page-num">1</span> / <span id="total-page-num">1</span></span>
+                        <button onclick="nextPage()" class="p-1 border rounded bg-white hover:bg-slate-50 disabled:opacity-30" id="btn-next-page">
+                            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <div class="flex items-center space-x-1 bg-slate-100 px-2 py-1 rounded">
+                        <span class="text-slate-500">Zoom :</span>
+                        <input type="range" id="zoom-slider" min="40" max="120" value="75" oninput="applyZoom(this.value)" class="w-16 cursor-pointer">
+                        <span id="zoom-val" class="w-8 font-mono font-bold text-slate-700">75%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ONGLET 1 : PLANCHE A4 WYSIWYG -->
+            <div id="tab-content-sheet" class="flex-1 flex flex-col items-center justify-start overflow-auto p-4 bg-slate-200/70 rounded-xl border border-slate-300 min-h-[550px]">
+                <div id="sheet-zoom-wrapper" class="transition-transform duration-150 origin-top">
+                    <div id="render-target-sheet" class="sheet-shadow border border-slate-300 bg-white">
+                        <!-- Généré dynamiquement en JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- ONGLET 2 : LOUPE 1 ÉTIQUETTE -->
+            <div id="tab-content-zoom" class="hidden flex-1 flex flex-col items-center justify-center p-8 bg-slate-200/50 rounded-xl border border-slate-300">
+                <div class="text-center mb-4">
+                    <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">Aperçu Réel à l'Échelle Lisse</span>
+                    <p class="text-xs text-slate-500 mt-0.5">Vérification de l'étirement et de la lisibilité des symboles</p>
+                </div>
+
+                <div id="zoom-single-container" class="bg-white p-3 rounded shadow-2xl border border-slate-400 max-w-2xl w-full flex justify-center">
+                    <!-- Étiquette zoomée -->
+                </div>
+
+                <div class="mt-6 flex items-center space-x-3">
+                    <button onclick="selectZoomIndex(-1)" class="px-3 py-1.5 bg-white border border-slate-300 rounded text-xs font-bold hover:bg-slate-50">← Précédente</button>
+                    <span id="zoom-index-indicator" class="text-xs font-mono font-bold text-slate-800 px-3 bg-slate-100 py-1 rounded">1 / 18</span>
+                    <button onclick="selectZoomIndex(1)" class="px-3 py-1.5 bg-white border border-slate-300 rounded text-xs font-bold hover:bg-slate-50">Suivante →</button>
+                </div>
+            </div>
+
+            <!-- ONGLET 3 : TABLEAU DES DONNÉES -->
+            <div id="tab-content-table" class="hidden flex-1 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+                <div class="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <div class="text-xs font-bold text-slate-700">Gestion des adresses individuelles</div>
+                    <button onclick="addNewUnitRow()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded flex items-center gap-1 transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>Ajouter une étiquette</span>
+                    </button>
+                </div>
+
+                <div class="flex-1 overflow-auto max-h-[580px]">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-100 text-slate-700 sticky top-0 border-b border-slate-200 font-bold">
+                            <tr>
+                                <th class="p-2.5 w-10 text-center">#</th>
+                                <th class="p-2.5">Allée</th>
+                                <th class="p-2.5">Travée</th>
+                                <th class="p-2.5">Emplacement</th>
+                                <th class="p-2.5">Niveau</th>
+                                <th class="p-2.5">Clé Poka-Yoké</th>
+                                <th class="p-2.5">Direction Flèche</th>
+                                <th class="p-2.5 w-16 text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-body" class="divide-y divide-slate-100 font-mono">
+                            <!-- Rempli par JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- CONTENEUR GLOBAL DESTINÉ EXCLUSIVEMENT À L'IMPRESSION (MEDIA PRINT) -->
+    <div id="print-container" class="hidden">
+        <!-- Rempli dynamiquement avec toutes les pages A4 nécessaires -->
+    </div>
+
+    <!-- MODAL D'IMPORTATION EXCEL / COPIER-COLLER -->
+    <div id="modal-import" class="no-print fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl max-w-lg w-full p-5 shadow-2xl border border-slate-200">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+                    Importer / Coller depuis Excel ou Bloc-notes
+                </h3>
+                <button onclick="toggleImportModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            
+            <p class="text-xs text-slate-600 mt-2.5">
+                Collez vos lignes d'emplacements. Formats reconnus automatiquement :<br>
+                • <strong>Adresse simple :</strong> <code class="bg-slate-100 px-1 py-0.5 rounded font-mono text-slate-800">F-03-310</code> ou <code class="bg-slate-100 px-1 py-0.5 rounded font-mono text-slate-800">C 03 307</code><br>
+                • <strong>Colonnes Excel :</strong> <code class="bg-slate-100 px-1 py-0.5 rounded font-mono text-slate-800">Allée [Tab] Travée [Tab] Emplacement [Tab] Niveau</code>
+            </p>
+
+            <textarea id="import-textarea" rows="8" placeholder="F-03-310&#10;F-03-311&#10;F 02 310&#10;C-03-307" class="w-full mt-3 p-2.5 border border-slate-300 rounded font-mono text-xs focus:ring-2 focus:ring-blue-500"></textarea>
+
+            <div class="flex justify-end space-x-2 mt-4">
+                <button onclick="toggleImportModal()" class="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded font-semibold">Annuler</button>
+                <button onclick="processImportData()" class="px-4 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded shadow transition">Importer ces étiquettes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE CONFIRMATION SANS ALERT -->
+    <div id="modal-confirm" class="no-print fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl max-w-sm w-full p-4 shadow-xl border border-slate-200">
+            <h4 id="confirm-title" class="font-bold text-slate-900 text-sm">Confirmation requise</h4>
+            <p id="confirm-msg" class="text-xs text-slate-600 mt-1.5">Confirmez-vous cette action ?</p>
+            <div class="flex justify-end space-x-2 mt-4">
+                <button onclick="closeConfirmModal(false)" class="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded font-medium">Annuler</button>
+                <button id="confirm-ok-btn" onclick="closeConfirmModal(true)" class="px-3 py-1.5 text-xs bg-red-600 hover:bg-red-700 text-white font-bold rounded">Confirmer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST DE NOTIFICATION -->
+    <div id="toast" class="no-print fixed bottom-5 right-5 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-xl border border-slate-700 transform translate-y-16 opacity-0 transition-all duration-300 pointer-events-none flex items-center gap-2 z-50">
+        <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toast-msg">Opération effectuée</span>
+    </div>
+
+    <!-- LOGIQUE JAVASCRIPT COMPLÈTE -->
+    <script>
+        /**
+         * ÉTAT GLOBAL DE L'APPLICATION
+         */
+        const state = {
+            currentTab: 'sheet',
+            style: 'level_color', // 'level_color', 'inverted', 'poka_yoke', 'maxi'
+            zoomIndex: 0,
+            currentPage: 1,
+            totalPages: 1,
+            confirmCallback: null,
+
+            labels: [],
+
+            config: {
+                preset: 'a4_14',
+                labelWidth: 105,   // en mm
+                labelHeight: 38,   // en mm
+                cols: 2,
+                rows: 7,
+                marginTop: 8,      // en mm
+                cropMarks: true,
+                separator: ' - ',
+
+                // Flèche directionnelle
+                arrowDir: 'auto',      // 'auto', 'up', 'down', 'updown', 'left', 'right', 'none'
+                arrowStyle: 'badge-dark', // 'badge-dark', 'badge-light', 'minimal'
+                arrowSize: 28,
+
+                // Étirement et géométrie
+                scaleX: 125,          // %
+                letterSpacing: 2,     // px
+                fontFamily: 'Arial Black, Impact, sans-serif',
+                fontSize: 22,         // pt
+                leftBlockWidth: 22,   // mm
+                rightBlockWidth: 34,  // mm
+
+                // Poka-Yoke & QR
+                showKey: true,
+                showQRCode: false,
+
+                // Couleurs de niveaux
+                levelColors: {
+                    1: '#eab308', // N1 Sol = Jaune
+                    2: '#2563eb', // N2 Yeux = Bleu
+                    3: '#16a34a', // N3 Haut = Vert
+                    4: '#dc2626', // N4+ = Rouge
+                    default: '#334155'
+                }
+            }
+        };
+
+        // Génère une clé aléatoire à 2 caractères
+        function generateCheckKey() {
+            return String(Math.floor(10 + Math.random() * 90));
+        }
+
+        /**
+         * INITIALISATION
+         */
+        window.onload = function () {
+            lucide.createIcons();
+            loadSampleData();
+        };
+
+        function loadSampleData() {
+            state.labels = [];
+            const bays = ['01', '02', '03'];
+            const slots = ['301', '302', '303', '304', '305', '306'];
+
+            let id = 1;
+            bays.forEach(bay => {
+                slots.forEach((slot, sIdx) => {
+                    // Alterner les flèches pour illustrer les bacs haut et bas
+                    const arrowChoice = (sIdx % 3 === 0) ? 'up' : ((sIdx % 3 === 1) ? 'down' : 'updown');
+                    state.labels.push({
+                        id: id++,
+                        aisle: 'F',
+                        bay: bay,
+                        slot: slot,
+                        level: '3',
+                        key: String(20 + (id * 11) % 78),
+                        arrow: arrowChoice
+                    });
+                });
+            });
+
+            state.currentPage = 1;
+            state.zoomIndex = 0;
+            updateUI();
+            showToast("Jeu d'essai chargé (Travée F - 18 étiquettes)");
+        }
+
+        /**
+         * GESTION DES MODÈLES VISUELS
+         */
+        function setStyle(newStyle) {
+            state.style = newStyle;
+
+            ['level_color', 'inverted', 'poka_yoke', 'maxi'].forEach(s => {
+                const btn = document.getElementById(`btn-style-${s}`);
+                if (btn) {
+                    if (s === newStyle) {
+                        btn.classList.add('border-blue-600', 'bg-blue-50/50');
+                        btn.classList.remove('border-slate-200');
+                    } else {
+                        btn.classList.remove('border-blue-600', 'bg-blue-50/50');
+                        btn.classList.add('border-slate-200');
+                    }
+                }
+            });
+
+            const badge = document.getElementById('badge-style-name');
+            if (newStyle === 'level_color') badge.textContent = 'Zoning Niveau';
+            if (newStyle === 'inverted') badge.textContent = 'Allée Inversée';
+            if (newStyle === 'poka_yoke') badge.textContent = 'Clé Poka-Yoké';
+            if (newStyle === 'maxi') badge.textContent = 'Maxi Visibilité';
+
+            renderAll();
+        }
+
+        /**
+         * GESTION DES DIMENSIONS ET GABARITS
+         */
+        function applyPresetLayout() {
+            const val = document.getElementById('cfg-preset').value;
+            state.config.preset = val;
+
+            if (val === 'a4_14') {
+                setDimensions(105, 38, 2, 7, 8);
+            } else if (val === 'a4_12') {
+                setDimensions(105, 48, 2, 6, 6);
+            } else if (val === 'a4_8') {
+                setDimensions(140, 50, 1, 5, 15);
+            }
+            renderAll();
+        }
+
+        function setDimensions(w, h, cols, rows, top) {
+            state.config.labelWidth = w;
+            state.config.labelHeight = h;
+            state.config.cols = cols;
+            state.config.rows = rows;
+            state.config.marginTop = top;
+
+            document.getElementById('dim-label-w').value = w;
+            document.getElementById('dim-label-h').value = h;
+            document.getElementById('dim-cols').value = cols;
+            document.getElementById('dim-rows').value = rows;
+            document.getElementById('dim-margin-top').value = top;
+        }
+
+        function customDimChanged() {
+            document.getElementById('cfg-preset').value = 'custom';
+            state.config.labelWidth = parseFloat(document.getElementById('dim-label-w').value) || 105;
+            state.config.labelHeight = parseFloat(document.getElementById('dim-label-h').value) || 38;
+            state.config.cols = parseInt(document.getElementById('dim-cols').value) || 2;
+            state.config.rows = parseInt(document.getElementById('dim-rows').value) || 7;
+            state.config.marginTop = parseFloat(document.getElementById('dim-margin-top').value) || 8;
+            renderAll();
+        }
+
+        /**
+         * ÉTIREMENT ET GÉOMÉTRIE
+         */
+        function updateGeometryValues() {
+            const scaleVal = document.getElementById('cfg-scale-x').value;
+            const spaceVal = document.getElementById('cfg-letter-spacing').value;
+            
+            document.getElementById('label-scale-val').textContent = `${scaleVal}%`;
+            document.getElementById('label-spacing-val').textContent = `${spaceVal}px`;
+
+            state.config.scaleX = parseInt(scaleVal);
+            state.config.letterSpacing = parseInt(spaceVal);
+
+            renderAll();
+        }
+
+        function updateConfigAndRender() {
+            state.config.separator = document.getElementById('cfg-separator').value;
+            state.config.arrowDir = document.getElementById('cfg-arrow-dir').value;
+            state.config.arrowStyle = document.getElementById('cfg-arrow-style').value;
+            state.config.arrowSize = parseInt(document.getElementById('cfg-arrow-size').value) || 28;
+
+            state.config.showKey = document.getElementById('cfg-show-key').checked;
+            state.config.showQRCode = document.getElementById('cfg-show-qrcode').checked;
+            state.config.cropMarks = document.getElementById('cfg-crop-marks').checked;
+
+            state.config.fontFamily = document.getElementById('cfg-font-family').value;
+            state.config.fontSize = parseInt(document.getElementById('cfg-font-size').value) || 22;
+
+            state.config.leftBlockWidth = parseFloat(document.getElementById('dim-left-block').value) || 22;
+            state.config.rightBlockWidth = parseFloat(document.getElementById('dim-right-block').value) || 34;
+
+            renderAll();
+        }
+
+        /**
+         * CRÉATION SVG FLÈCHES DIRECTIONNELLES MULTI-OPTIONS
+         */
+        function renderArrowSVG(direction, style, size) {
+            if (direction === 'none') return '';
+
+            let pathData = '';
+            let viewBox = "0 0 24 24";
+
+            if (direction === 'up') {
+                pathData = '<path d="M12 3l-8 9h5v9h6v-9h5z" fill="currentColor"/>';
+            } else if (direction === 'down') {
+                pathData = '<path d="M12 21l8-9h-5v-9h-6v9h-5z" fill="currentColor"/>';
+            } else if (direction === 'updown') {
+                // Double flèche Haut & Bas pour lisses séparatrices
+                pathData = `
+                    <path d="M12 2l-6 6h4v3h4v-3h4z" fill="currentColor"/>
+                    <path d="M12 22l6-6h-4v-3h-4v3h-4z" fill="currentColor"/>
+                `;
+            } else if (direction === 'left') {
+                pathData = '<path d="M3 12l9-8v5h9v6h-9v5z" fill="currentColor"/>';
+            } else if (direction === 'right') {
+                pathData = '<path d="M21 12l-9 8v-5h-9v-6h9v-5z" fill="currentColor"/>';
+            }
+
+            // Styles visuels
+            if (style === 'badge-dark') {
+                return `
+                    <div class="flex items-center justify-center bg-slate-950 text-white rounded shadow-sm flex-shrink-0" style="width: ${size + 4}px; height: ${size + 4}px;">
+                        <svg viewBox="${viewBox}" style="width: ${size}px; height: ${size}px;">${pathData}</svg>
+                    </div>
+                `;
+            } else if (style === 'badge-light') {
+                return `
+                    <div class="flex items-center justify-center bg-white text-slate-950 border-2 border-slate-900 rounded shadow-sm flex-shrink-0" style="width: ${size + 4}px; height: ${size + 4}px;">
+                        <svg viewBox="${viewBox}" style="width: ${size}px; height: ${size}px;">${pathData}</svg>
+                    </div>
+                `;
+            } else {
+                // Minimal
+                return `
+                    <div class="flex items-center justify-center text-slate-950 flex-shrink-0" style="width: ${size}px; height: ${size}px;">
+                        <svg viewBox="${viewBox}" style="width: ${size}px; height: ${size}px;">${pathData}</svg>
+                    </div>
+                `;
+            }
+        }
+
+        /**
+         * GÉNÉRATION DU HTML D'UNE ÉTIQUETTE INDIVIDUELLE
+         */
+        function generateLabelHTML(item, widthMm, heightMm, isZoom = false) {
+            const sep = state.config.separator;
+            const fullAddress = `${item.aisle}${sep}${item.bay}${sep}${item.slot}`;
+            const levelColor = state.config.levelColors[item.level] || state.config.levelColors.default;
+
+            // Détermination de la flèche
+            const effectiveArrowDir = state.config.arrowDir === 'auto' ? item.arrow : state.config.arrowDir;
+            const arrowHTML = renderArrowSVG(effectiveArrowDir, state.config.arrowStyle, state.config.arrowSize);
+
+            // Clé Poka-Yoké
+            let checkKeyHTML = '';
+            if (state.config.showKey) {
+                checkKeyHTML = `
+                    <div class="flex flex-col items-center justify-center bg-slate-950 text-white rounded px-2 py-0.5 border border-slate-800 shadow-sm leading-none flex-shrink-0">
+                        <span class="text-[7px] uppercase font-bold text-slate-400">CLÉ</span>
+                        <span class="text-sm font-black font-mono tracking-tight">${item.key || '--'}</span>
+                    </div>
+                `;
+            }
+
+            // QR Code
+            let qrCodeHTML = '';
+            const qrId = `qr-${item.id}-${Math.random().toString(36).substring(2, 6)}`;
+            if (state.config.showQRCode) {
+                qrCodeHTML = `
+                    <div id="${qrId}" class="qr-box flex-shrink-0 bg-white p-0.5 rounded border border-slate-300" data-content="${fullAddress}"></div>
+                `;
+            }
+
+            // Style d'étirement horizontal de l'adresse
+            const addressTransformStyle = `
+                transform: scaleX(${state.config.scaleX / 100});
+                transform-origin: left center;
+                letter-spacing: ${state.config.letterSpacing}px;
+                font-family: ${state.config.fontFamily};
+                font-size: ${state.config.fontSize}px;
+            `;
+
+            let innerLayout = '';
+
+            // ==========================================
+            // MODÈLE 1 : CODE NIVEAU (ZONING LOGISTIQUE)
+            // ==========================================
+            if (state.style === 'level_color') {
+                innerLayout = `
+                    <div class="w-full h-full flex items-stretch border border-slate-900 bg-white overflow-hidden">
+                        <!-- Bloc Niveau -->
+                        <div class="flex-shrink-0 flex flex-col items-center justify-center text-white px-1 relative shadow-inner" style="width: ${state.config.leftBlockWidth}mm; background-color: ${levelColor};">
+                            <span class="text-[8px] font-bold uppercase tracking-wider opacity-90 leading-none">NIVEAU</span>
+                            <span class="text-2xl font-black font-industrial leading-none mt-0.5">N${item.level}</span>
+                        </div>
+
+                        <!-- Zone Adresse Pleine Hauteur (Sans sous-titre parasite) -->
+                        <div class="flex-1 flex items-center px-3 min-w-0 overflow-hidden">
+                            <div class="whitespace-nowrap font-black text-slate-950 leading-none" style="${addressTransformStyle}">
+                                ${fullAddress}
+                            </div>
+                        </div>
+
+                        <!-- Bloc Flèche & Clé -->
+                        <div class="flex items-center justify-end gap-2 pr-2.5 pl-1 flex-shrink-0" style="min-width: ${state.config.rightBlockWidth}mm;">
+                            ${arrowHTML}
+                            ${checkKeyHTML}
+                            ${qrCodeHTML}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // ==========================================
+            // MODÈLE 2 : CONTRASTE ALLÉE INVERSÉ
+            // ==========================================
+            else if (state.style === 'inverted') {
+                innerLayout = `
+                    <div class="w-full h-full flex items-stretch border-2 border-slate-950 bg-white overflow-hidden">
+                        <!-- Bloc Noir Allée -->
+                        <div class="bg-slate-950 text-white flex-shrink-0 flex flex-col items-center justify-center px-1" style="width: ${state.config.leftBlockWidth}mm;">
+                            <span class="text-[8px] font-bold text-amber-400 uppercase leading-none">ALLÉE</span>
+                            <span class="text-3xl font-black font-industrial leading-none mt-0.5">${item.aisle}</span>
+                        </div>
+
+                        <!-- Zone Adresse Pleine Hauteur (Sans sous-titre parasite) -->
+                        <div class="flex-1 flex items-center px-3 min-w-0 overflow-hidden">
+                            <div class="whitespace-nowrap font-black text-slate-950 leading-none" style="${addressTransformStyle}">
+                                ${item.bay} ${sep} ${item.slot}
+                            </div>
+                        </div>
+
+                        <!-- Flèche & Clé -->
+                        <div class="flex items-center justify-end gap-2 pr-2.5 flex-shrink-0" style="min-width: ${state.config.rightBlockWidth}mm;">
+                            ${arrowHTML}
+                            ${checkKeyHTML}
+                            ${qrCodeHTML}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // ==========================================
+            // MODÈLE 3 : SÉCURITÉ POKA-YOKÉ PAPIER
+            // ==========================================
+            else if (state.style === 'poka_yoke') {
+                innerLayout = `
+                    <div class="w-full h-full flex items-stretch border border-slate-900 bg-white overflow-hidden">
+                        <!-- Repère Niveau compact -->
+                        <div class="flex-shrink-0 flex flex-col items-center justify-center text-white font-mono px-1 font-bold text-[9px] shadow-inner" style="width: 14mm; background-color: ${levelColor};">
+                            <span>N${item.level}</span>
+                        </div>
+
+                        <!-- Zone Adresse Pleine Hauteur (Sans sous-titre parasite) -->
+                        <div class="flex-1 flex items-center px-3 min-w-0 overflow-hidden">
+                            <div class="whitespace-nowrap font-black text-slate-950 leading-none" style="${addressTransformStyle}">
+                                ${fullAddress}
+                            </div>
+                        </div>
+
+                        <!-- Encart Poka-Yoké renforcé -->
+                        <div class="flex items-center justify-end gap-2 pr-3 flex-shrink-0" style="min-width: ${state.config.rightBlockWidth}mm;">
+                            ${arrowHTML}
+                            <div class="flex flex-col items-center justify-center bg-amber-400 border-2 border-slate-950 rounded px-2 py-0.5 text-slate-950 leading-none shadow-sm">
+                                <span class="text-[7px] font-black uppercase tracking-tighter">CLÉ</span>
+                                <span class="text-base font-black font-mono mt-0.5">${item.key || '00'}</span>
+                            </div>
+                            ${qrCodeHTML}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // ==========================================
+            // MODÈLE 4 : MAXI VISIBILITÉ (ÉTIREMENT MAX)
+            // ==========================================
+            else if (state.style === 'maxi') {
+                innerLayout = `
+                    <div class="w-full h-full flex items-stretch border-2 border-slate-950 bg-white overflow-hidden">
+                        <!-- Adresse occupant toute la lisse -->
+                        <div class="flex-1 flex items-center pl-3 pr-1 min-w-0 overflow-hidden">
+                            <div class="whitespace-nowrap font-black text-slate-950 leading-none" style="${addressTransformStyle}">
+                                ${fullAddress}
+                            </div>
+                        </div>
+
+                        <!-- Flèche & Clé minimaliste -->
+                        <div class="flex items-center justify-end gap-2 pr-3 flex-shrink-0 border-l border-slate-200 bg-slate-50/70" style="min-width: ${state.config.rightBlockWidth}mm;">
+                            ${arrowHTML}
+                            ${checkKeyHTML}
+                            ${qrCodeHTML}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Repères de coupe
+            const cropMarksHTML = state.config.cropMarks && !isZoom ? `
+                <div class="crop-mark crop-mark-tl"></div>
+                <div class="crop-mark crop-mark-tr"></div>
+                <div class="crop-mark crop-mark-bl"></div>
+                <div class="crop-mark crop-mark-br"></div>
+            ` : '';
+
+            return `
+                <div class="relative" style="width: ${widthMm}mm; height: ${heightMm}mm;">
+                    ${cropMarksHTML}
+                    ${innerLayout}
+                </div>
+            `;
+        }
+
+        /**
+         * RENDU PLANCHE A4 EN MODE ÉCRAN
+         */
+        function renderSheetPreview() {
+            const container = document.getElementById('render-target-sheet');
+            container.innerHTML = '';
+
+            const perPage = state.config.cols * state.config.rows;
+            const totalLabels = state.labels.length;
+            state.totalPages = Math.max(1, Math.ceil(totalLabels / perPage));
+
+            if (state.currentPage > state.totalPages) state.currentPage = state.totalPages;
+
+            document.getElementById('cur-page-num').textContent = state.currentPage;
+            document.getElementById('total-page-num').textContent = state.totalPages;
+            document.getElementById('stat-labels-per-page').textContent = perPage;
+            document.getElementById('btn-prev-page').disabled = (state.currentPage <= 1);
+            document.getElementById('btn-next-page').disabled = (state.currentPage >= state.totalPages);
+
+            if (totalLabels === 0) {
+                container.innerHTML = `
+                    <div class="w-[210mm] h-[297mm] flex flex-col items-center justify-center text-slate-400 p-8 text-center bg-white">
+                        <i data-lucide="inbox" class="w-12 h-12 mb-3 stroke-[1.5]"></i>
+                        <p class="font-bold text-slate-700 text-sm">Aucune étiquette dans la liste</p>
+                        <p class="text-xs text-slate-500 mt-1">Utilisez le générateur automatique ou l'import Excel pour créer vos planches.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            const startIdx = (state.currentPage - 1) * perPage;
+            const pageItems = state.labels.slice(startIdx, startIdx + perPage);
+
+            const pageDiv = document.createElement('div');
+            pageDiv.className = 'w-[210mm] h-[297mm] relative box-border overflow-hidden bg-white mx-auto';
+            pageDiv.style.paddingTop = `${state.config.marginTop}mm`;
+
+            const gridDiv = document.createElement('div');
+            gridDiv.className = 'grid justify-center mx-auto';
+            gridDiv.style.gridTemplateColumns = `repeat(${state.config.cols}, ${state.config.labelWidth}mm)`;
+            gridDiv.style.gridAutoRows = `${state.config.labelHeight}mm`;
+
+            pageItems.forEach(item => {
+                gridDiv.innerHTML += generateLabelHTML(item, state.config.labelWidth, state.config.labelHeight);
+            });
+
+            pageDiv.appendChild(gridDiv);
+            container.appendChild(pageDiv);
+
+            if (state.config.showQRCode) {
+                generateQRCodesWithin(container);
+            }
+        }
+
+        /**
+         * RENDU LOUPE 1 ÉTIQUETTE
+         */
+        function renderZoomPreview() {
+            const container = document.getElementById('zoom-single-container');
+            const total = state.labels.length;
+            if (total === 0) {
+                container.innerHTML = '<div class="p-6 text-xs text-slate-400">Aucune étiquette</div>';
+                return;
+            }
+
+            if (state.zoomIndex >= total) state.zoomIndex = total - 1;
+            if (state.zoomIndex < 0) state.zoomIndex = 0;
+
+            document.getElementById('zoom-index-indicator').textContent = `${state.zoomIndex + 1} / ${total}`;
+            const item = state.labels[state.zoomIndex];
+            container.innerHTML = generateLabelHTML(item, state.config.labelWidth, state.config.labelHeight, true);
+
+            if (state.config.showQRCode) {
+                generateQRCodesWithin(container);
+            }
+        }
+
+        function selectZoomIndex(delta) {
+            state.zoomIndex += delta;
+            renderZoomPreview();
+        }
+
+        /**
+         * PRÉPARATION DU CONTENEUR D'IMPRESSION (TOUTES LES PAGES A4)
+         */
+        function buildFullPrintDOM() {
+            const printContainer = document.getElementById('print-container');
+            printContainer.innerHTML = '';
+
+            const perPage = state.config.cols * state.config.rows;
+            const totalPages = Math.ceil(state.labels.length / perPage);
+
+            for (let p = 0; p < totalPages; p++) {
+                const start = p * perPage;
+                const pageLabels = state.labels.slice(start, start + perPage);
+
+                const pageDiv = document.createElement('div');
+                pageDiv.className = 'print-page-a4 w-[210mm] h-[297mm] relative box-border overflow-hidden bg-white mx-auto';
+                pageDiv.style.paddingTop = `${state.config.marginTop}mm`;
+
+                const gridDiv = document.createElement('div');
+                gridDiv.className = 'grid justify-center mx-auto';
+                gridDiv.style.gridTemplateColumns = `repeat(${state.config.cols}, ${state.config.labelWidth}mm)`;
+                gridDiv.style.gridAutoRows = `${state.config.labelHeight}mm`;
+
+                pageLabels.forEach(item => {
+                    gridDiv.innerHTML += generateLabelHTML(item, state.config.labelWidth, state.config.labelHeight);
+                });
+
+                pageDiv.appendChild(gridDiv);
+                printContainer.appendChild(pageDiv);
+            }
+
+            if (state.config.showQRCode) {
+                generateQRCodesWithin(printContainer);
+            }
+        }
+
+        /**
+         * MOTEUR D'IMPRESSION ET D'EXPORT PDF MULTI-MÉTHODES
+         */
+        function triggerPrint(method = 'direct') {
+            if (state.labels.length === 0) {
+                showToast("Veuillez d'abord ajouter des étiquettes à imprimer.");
+                return;
+            }
+
+            // Génère l'ensemble des planches A4
+            buildFullPrintDOM();
+
+            if (method === 'direct') {
+                // Déclenchement direct window.print() avec court délai pour calcul des fontes
+                setTimeout(() => {
+                    window.print();
+                }, 250);
+            } else {
+                // Méthode de secours (Popup autonome si l'iframe bloque l'impression)
+                openPrintWindow();
+            }
+        }
+
+        function openPrintWindow() {
+            const printHTML = document.getElementById('print-container').innerHTML;
+            const fullHTML = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Planche Étiquettes Lisses - Prêt pour Impression</title>
+    <script src="https://cdn.tailwindcss.com"><\/script>
+    <style>
+        @page { size: A4 portrait; margin: 6mm; }
+        body { background: white; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; font-family: sans-serif; }
+        .print-page-a4 { page-break-after: always; break-after: page; page-break-inside: avoid; break-inside: avoid; width: 210mm; min-height: 297mm; margin: 0 auto; overflow: hidden; }
+        .crop-mark { position: absolute; pointer-events: none; }
+        .crop-mark-tl { top: -2.5mm; left: -2.5mm; border-right: 0.25mm solid #64748b; border-bottom: 0.25mm solid #64748b; width: 3mm; height: 3mm; }
+        .crop-mark-tr { top: -2.5mm; right: -2.5mm; border-left: 0.25mm solid #64748b; border-bottom: 0.25mm solid #64748b; width: 3mm; height: 3mm; }
+        .crop-mark-bl { bottom: -2.5mm; left: -2.5mm; border-right: 0.25mm solid #64748b; border-top: 0.25mm solid #64748b; width: 3mm; height: 3mm; }
+        .crop-mark-br { bottom: -2.5mm; right: -2.5mm; border-left: 0.25mm solid #64748b; border-top: 0.25mm solid #64748b; width: 3mm; height: 3mm; }
+        @media print {
+            .no-print-bar { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print-bar bg-slate-900 text-white p-3 flex items-center justify-between text-xs sticky top-0 z-50 shadow">
+        <span class="font-bold flex items-center gap-2">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            Planche A4 prête pour impression PDF
+        </span>
+        <button onclick="window.print()" class="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded shadow transition">
+            Lancer l'impression PDF
+        </button>
+    </div>
+    ${printHTML}
+    <script>
+        setTimeout(() => {
+            window.focus();
+            window.print();
+        }, 500);
+    <\/script>
+</body>
+</html>`;
+
+            const blob = new Blob([fullHTML], { type: 'text/html;charset=utf-8' });
+            const blobUrl = URL.createObjectURL(blob);
+            const win = window.open(blobUrl, '_blank');
+
+            if (!win) {
+                showToast("Popup bloquée par le navigateur. Utilisation de l'impression directe.");
+                window.print();
+            }
+        }
+
+        /**
+         * GÉNÉRATION DE SÉRIES EN MASSE
+         */
+        function generateBatchSeries(replaceExisting) {
+            const aisle = document.getElementById('gen-aisle').value.trim().toUpperCase() || 'F';
+            const bayStart = parseInt(document.getElementById('gen-bay-start').value) || 1;
+            const bayEnd = parseInt(document.getElementById('gen-bay-end').value) || 1;
+            const slotStart = parseInt(document.getElementById('gen-slot-start').value) || 301;
+            const slotEnd = parseInt(document.getElementById('gen-slot-end').value) || 306;
+            const levelNum = document.getElementById('gen-level-num').value.trim() || '3';
+            const padBay = document.getElementById('gen-pad-bay').checked;
+            const arrowChoice = document.getElementById('gen-arrow-choice').value;
+
+            if (bayEnd < bayStart || slotEnd < slotStart) {
+                showToast("Erreur: Les valeurs de fin doivent être supérieures au début");
+                return;
+            }
+
+            const newLabels = [];
+            let idCounter = replaceExisting ? 1 : (state.labels.length + 1);
+
+            for (let b = bayStart; b <= bayEnd; b++) {
+                const bayStr = padBay ? String(b).padStart(2, '0') : String(b);
+                let idx = 0;
+                for (let s = slotStart; s <= slotEnd; s++) {
+                    let dir = arrowChoice;
+                    if (arrowChoice === 'alternate') {
+                        dir = (idx % 2 === 0) ? 'up' : 'down';
+                    }
+
+                    newLabels.push({
+                        id: idCounter++,
+                        aisle: aisle,
+                        bay: bayStr,
+                        slot: String(s),
+                        level: levelNum,
+                        key: generateCheckKey(),
+                        arrow: dir
+                    });
+                    idx++;
+                }
+            }
+
+            if (replaceExisting) {
+                state.labels = newLabels;
+            } else {
+                state.labels = state.labels.concat(newLabels);
+            }
+
+            state.currentPage = 1;
+            state.zoomIndex = 0;
+            updateUI();
+            showToast(`${newLabels.length} étiquettes prêtes !`);
+        }
+
+        /**
+         * IMPORTATION EXCEL & PARSING UNIVERSEL
+         */
+        function toggleImportModal() {
+            document.getElementById('modal-import').classList.toggle('hidden');
+        }
+
+        function processImportData() {
+            const raw = document.getElementById('import-textarea').value.trim();
+            if (!raw) {
+                toggleImportModal();
+                return;
+            }
+
+            const lines = raw.split(/\r?\n/);
+            const imported = [];
+            let count = 0;
+
+            lines.forEach((line, i) => {
+                const trimmed = line.trim();
+                if (!trimmed) return;
+
+                let aisle = 'F', bay = '01', slot = '301', level = '3', key = generateCheckKey(), arrow = 'up';
+
+                if (trimmed.includes('\t') || trimmed.includes(';')) {
+                    // Colonnes séparées par tabulation ou point-virgule
+                    const cols = trimmed.split(/[\t;]/).map(c => c.trim());
+                    if (cols.length >= 3) {
+                        aisle = cols[0].toUpperCase();
+                        bay = cols[1];
+                        slot = cols[2];
+                        level = cols[3] || '3';
+                        key = cols[4] || generateCheckKey();
+                        arrow = cols[5] || 'up';
+                    }
+                } else if (trimmed.includes('-') || trimmed.includes(' ')) {
+                    // Format type F-03-310 ou F 03 310
+                    const parts = trimmed.split(/[-\s]+/).map(p => p.trim());
+                    if (parts.length >= 3) {
+                        aisle = parts[0].toUpperCase();
+                        bay = parts[1];
+                        slot = parts[2];
+                        level = parts[3] || '3';
+                    }
+                }
+
+                imported.push({
+                    id: Date.now() + i,
+                    aisle: aisle,
+                    bay: bay,
+                    slot: slot,
+                    level: level,
+                    key: key,
+                    arrow: arrow
+                });
+                count++;
+            });
+
+            if (imported.length > 0) {
+                state.labels = state.labels.concat(imported);
+                updateUI();
+                toggleImportModal();
+                document.getElementById('import-textarea').value = '';
+                showToast(`${count} étiquettes importées avec succès`);
+            } else {
+                showToast("Format non reconnu. Exemple attendu : F-03-310");
+            }
+        }
+
+        function exportCSV() {
+            if (state.labels.length === 0) {
+                showToast("Aucune donnée à exporter");
+                return;
+            }
+
+            let csv = "Allee;Travee;Emplacement;Niveau;Cle_PokaYoke;Fleche\n";
+            state.labels.forEach(l => {
+                csv += `${l.aisle};${l.bay};${l.slot};${l.level};${l.key};${l.arrow}\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `etiquettes_rack_${new Date().toISOString().slice(0,10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast("Export CSV téléchargé");
+        }
+
+        /**
+         * GESTION DE TABLEAU INDIVIDUEL
+         */
+        function updateTable() {
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+
+            state.labels.forEach((item, idx) => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition";
+                tr.innerHTML = `
+                    <td class="p-2 text-center text-slate-400 font-mono">${idx + 1}</td>
+                    <td class="p-2 font-bold">
+                        <input type="text" value="${item.aisle}" onchange="updateItem(${idx}, 'aisle', this.value)" class="w-10 px-1 py-0.5 border rounded uppercase text-center font-bold">
+                    </td>
+                    <td class="p-2">
+                        <input type="text" value="${item.bay}" onchange="updateItem(${idx}, 'bay', this.value)" class="w-12 px-1 py-0.5 border rounded text-center">
+                    </td>
+                    <td class="p-2">
+                        <input type="text" value="${item.slot}" onchange="updateItem(${idx}, 'slot', this.value)" class="w-16 px-1 py-0.5 border rounded text-center font-bold">
+                    </td>
+                    <td class="p-2">
+                        <input type="text" value="${item.level}" onchange="updateItem(${idx}, 'level', this.value)" class="w-10 px-1 py-0.5 border rounded text-center">
+                    </td>
+                    <td class="p-2">
+                        <input type="text" value="${item.key}" maxlength="3" onchange="updateItem(${idx}, 'key', this.value)" class="w-12 px-1 py-0.5 border rounded bg-slate-100 text-center font-bold">
+                    </td>
+                    <td class="p-2">
+                        <select onchange="updateItem(${idx}, 'arrow', this.value)" class="px-1.5 py-0.5 border rounded text-xs bg-white font-sans">
+                            <option value="up" ${item.arrow === 'up' ? 'selected' : ''}>Haut ▲</option>
+                            <option value="down" ${item.arrow === 'down' ? 'selected' : ''}>Bas ▼</option>
+                            <option value="updown" ${item.arrow === 'updown' ? 'selected' : ''}>Haut & Bas ▲▼</option>
+                            <option value="left" ${item.arrow === 'left' ? 'selected' : ''}>Gauche ◄</option>
+                            <option value="right" ${item.arrow === 'right' ? 'selected' : ''}>Droite ►</option>
+                            <option value="none" ${item.arrow === 'none' ? 'selected' : ''}>Sans</option>
+                        </select>
+                    </td>
+                    <td class="p-2 text-center">
+                        <button onclick="deleteRow(${idx})" class="text-slate-400 hover:text-red-600 p-1" title="Supprimer">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            lucide.createIcons();
+        }
+
+        function updateItem(index, key, val) {
+            if (state.labels[index]) {
+                state.labels[index][key] = val;
+                renderAll();
+            }
+        }
+
+        function deleteRow(index) {
+            state.labels.splice(index, 1);
+            updateUI();
+        }
+
+        function addNewUnitRow() {
+            state.labels.push({
+                id: Date.now(),
+                aisle: 'F',
+                bay: '01',
+                slot: '301',
+                level: '3',
+                key: generateCheckKey(),
+                arrow: 'up'
+            });
+            updateUI();
+        }
+
+        function confirmClearAll() {
+            showConfirmModal("Vider toute la liste", "Voulez-vous réinitialiser toutes les étiquettes créées ?", () => {
+                state.labels = [];
+                updateUI();
+                showToast("Liste vidée");
+            });
+        }
+
+        /**
+         * GÉNÉRATION AUTOMATIQUE DES QR CODES
+         */
+        function generateQRCodesWithin(parent) {
+            const boxes = parent.querySelectorAll('.qr-box');
+            boxes.forEach(b => {
+                const text = b.getAttribute('data-content');
+                if (text && !b.hasChildNodes()) {
+                    new QRCode(b, {
+                        text: text,
+                        width: 32,
+                        height: 32,
+                        colorDark: "#000000",
+                        colorLight: "#ffffff",
+                        correctLevel: QRCode.CorrectLevel.M
+                    });
+                }
+            });
+        }
+
+        /**
+         * NAVIGATION & TABS
+         */
+        function renderAll() {
+            renderSheetPreview();
+            renderZoomPreview();
+            updateTable();
+            document.getElementById('count-labels-badge').textContent = state.labels.length;
+            document.getElementById('tab-count-indicator').textContent = state.labels.length;
+        }
+
+        function updateUI() {
+            renderAll();
+        }
+
+        function switchTab(tabId) {
+            state.currentTab = tabId;
+
+            document.getElementById('tab-content-sheet').classList.toggle('hidden', tabId !== 'sheet');
+            document.getElementById('tab-content-zoom').classList.toggle('hidden', tabId !== 'zoom');
+            document.getElementById('tab-content-table').classList.toggle('hidden', tabId !== 'table');
+            document.getElementById('sheet-controls').classList.toggle('hidden', tabId !== 'sheet');
+
+            ['sheet', 'zoom', 'table'].forEach(t => {
+                const btn = document.getElementById(`tab-btn-${t}`);
+                if (t === tabId) {
+                    btn.className = "px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-sm";
+                } else {
+                    btn.className = "px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900";
+                }
+            });
+
+            if (tabId === 'zoom') renderZoomPreview();
+            if (tabId === 'table') updateTable();
+        }
+
+        function prevPage() {
+            if (state.currentPage > 1) {
+                state.currentPage--;
+                renderSheetPreview();
+            }
+        }
+
+        function nextPage() {
+            if (state.currentPage < state.totalPages) {
+                state.currentPage++;
+                renderSheetPreview();
+            }
+        }
+
+        function applyZoom(val) {
+            document.getElementById('zoom-val').textContent = `${val}%`;
+            document.getElementById('sheet-zoom-wrapper').style.transform = `scale(${val / 100})`;
+        }
+
+        /**
+         * NOTIFICATIONS & MODALES (SANS ALERT NI CONFIRM)
+         */
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('translate-y-16', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-16', 'opacity-0');
+            }, 3200);
+        }
+
+        function showConfirmModal(title, msg, onOk) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-msg').textContent = msg;
+            state.confirmCallback = onOk;
+            document.getElementById('modal-confirm').classList.remove('hidden');
+        }
+
+        function closeConfirmModal(confirmed) {
+            document.getElementById('modal-confirm').classList.add('hidden');
+            if (confirmed && typeof state.confirmCallback === 'function') {
+                state.confirmCallback();
+            }
+            state.confirmCallback = null;
+        }
+    </script>
+</body>
+</html>
