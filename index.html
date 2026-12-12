@@ -42,7 +42,7 @@
            ======================================================== */
         @page {
             size: A4 portrait;
-            margin: 6mm 6mm 6mm 6mm;
+            margin: 0;
         }
 
         @media print {
@@ -716,9 +716,13 @@
             }
         };
 
-        // Génère une clé aléatoire à 2 caractères
-        function generateCheckKey() {
-            return String(Math.floor(10 + Math.random() * 90));
+        // Clé de contrôle à 2 chiffres, toujours la même pour une même adresse
+        function generateCheckKey(aisle, bay, slot) {
+            let h = 2166136261;
+            for (const c of `${aisle}|${bay}|${slot}`.toUpperCase()) {
+                h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+            }
+            return String(10 + (h % 90));
         }
 
         /**
@@ -726,8 +730,41 @@
          */
         window.onload = function () {
             lucide.createIcons();
-            loadSampleData();
+            if (!restoreSession()) loadSampleData();
         };
+
+        const STORAGE_KEY = 'racklabel_v1';
+
+        function saveSession() {
+            const fields = {};
+            document.querySelectorAll('[id^="cfg-"], [id^="dim-"]').forEach(el => {
+                fields[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+            });
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({ labels: state.labels, style: state.style, config: state.config, fields }));
+            } catch (e) {
+                console.warn('Enregistrement impossible', e);
+            }
+        }
+
+        function restoreSession() {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) {}
+            if (!saved || !Array.isArray(saved.labels)) return false;
+
+            state.labels = saved.labels;
+            Object.assign(state.config, saved.config);
+            Object.entries(saved.fields || {}).forEach(([id, value]) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (el.type === 'checkbox') el.checked = value;
+                else el.value = value;
+            });
+            document.getElementById('label-scale-val').textContent = `${state.config.scaleX}%`;
+            document.getElementById('label-spacing-val').textContent = `${state.config.letterSpacing}px`;
+            setStyle(saved.style);
+            return true;
+        }
 
         function loadSampleData() {
             state.labels = [];
@@ -745,7 +782,7 @@
                         bay: bay,
                         slot: slot,
                         level: '3',
-                        key: String(20 + (id * 11) % 78),
+                        key: generateCheckKey('F', bay, slot),
                         arrow: arrowChoice
                     });
                 });
@@ -1231,7 +1268,7 @@
     <title>Planche Étiquettes Lisses - Prêt pour Impression</title>
     <script src="https://cdn.tailwindcss.com"><\/script>
     <style>
-        @page { size: A4 portrait; margin: 6mm; }
+        @page { size: A4 portrait; margin: 0; }
         body { background: white; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; font-family: sans-serif; }
         .print-page-a4 { page-break-after: always; break-after: page; page-break-inside: avoid; break-inside: avoid; width: 210mm; min-height: 297mm; margin: 0 auto; overflow: hidden; }
         .crop-mark { position: absolute; pointer-events: none; }
@@ -1310,7 +1347,7 @@
                         bay: bayStr,
                         slot: String(s),
                         level: levelNum,
-                        key: generateCheckKey(),
+                        key: generateCheckKey(aisle, bayStr, s),
                         arrow: dir
                     });
                     idx++;
@@ -1343,59 +1380,44 @@
                 return;
             }
 
-            const lines = raw.split(/\r?\n/);
             const imported = [];
-            let count = 0;
+            const rejected = [];
+            const clean = v => (v || '').replace(/[<>"'&]/g, '').trim();
 
-            lines.forEach((line, i) => {
+            raw.split(/\r?\n/).forEach((line, i) => {
                 const trimmed = line.trim();
                 if (!trimmed) return;
 
-                let aisle = 'F', bay = '01', slot = '301', level = '3', key = generateCheckKey(), arrow = 'up';
-
-                if (trimmed.includes('\t') || trimmed.includes(';')) {
-                    // Colonnes séparées par tabulation ou point-virgule
-                    const cols = trimmed.split(/[\t;]/).map(c => c.trim());
-                    if (cols.length >= 3) {
-                        aisle = cols[0].toUpperCase();
-                        bay = cols[1];
-                        slot = cols[2];
-                        level = cols[3] || '3';
-                        key = cols[4] || generateCheckKey();
-                        arrow = cols[5] || 'up';
-                    }
-                } else if (trimmed.includes('-') || trimmed.includes(' ')) {
-                    // Format type F-03-310 ou F 03 310
-                    const parts = trimmed.split(/[-\s]+/).map(p => p.trim());
-                    if (parts.length >= 3) {
-                        aisle = parts[0].toUpperCase();
-                        bay = parts[1];
-                        slot = parts[2];
-                        level = parts[3] || '3';
-                    }
+                // Colonnes (tabulation, point-virgule, virgule) ou adresse F-03-310 / F 03 310
+                const parts = (/[\t;,]/.test(trimmed) ? trimmed.split(/[\t;,]/) : trimmed.split(/[-\s]+/)).map(clean);
+                const [aisle, bay, slot, level, key, arrow] = parts;
+                if (/^all(é|e)e$/i.test(aisle)) return; // ligne d'en-tête
+                if (!aisle || !/\d/.test(bay || '') || !/\d/.test(slot || '')) {
+                    rejected.push(trimmed);
+                    return;
                 }
 
                 imported.push({
                     id: Date.now() + i,
-                    aisle: aisle,
+                    aisle: aisle.toUpperCase(),
                     bay: bay,
                     slot: slot,
-                    level: level,
-                    key: key,
-                    arrow: arrow
+                    level: level || '3',
+                    key: key || generateCheckKey(aisle, bay, slot),
+                    arrow: ['up', 'down', 'updown', 'left', 'right', 'none'].includes(arrow) ? arrow : 'up'
                 });
-                count++;
             });
 
-            if (imported.length > 0) {
-                state.labels = state.labels.concat(imported);
-                updateUI();
-                toggleImportModal();
-                document.getElementById('import-textarea').value = '';
-                showToast(`${count} étiquettes importées avec succès`);
-            } else {
-                showToast("Format non reconnu. Exemple attendu : F-03-310");
+            if (imported.length === 0) {
+                showToast("Aucune ligne reconnue. Exemple attendu : F-03-310");
+                return;
             }
+            state.labels = state.labels.concat(imported);
+            updateUI();
+            // Les lignes refusées restent dans la zone de saisie pour être corrigées
+            document.getElementById('import-textarea').value = rejected.join('\n');
+            if (rejected.length === 0) toggleImportModal();
+            showToast(`${imported.length} étiquette(s) importée(s)` + (rejected.length ? `, ${rejected.length} ligne(s) refusée(s)` : ''));
         }
 
         function exportCSV() {
@@ -1487,7 +1509,7 @@
                 bay: '01',
                 slot: '301',
                 level: '3',
-                key: generateCheckKey(),
+                key: generateCheckKey('F', '01', '301'),
                 arrow: 'up'
             });
             updateUI();
@@ -1530,6 +1552,7 @@
             updateTable();
             document.getElementById('count-labels-badge').textContent = state.labels.length;
             document.getElementById('tab-count-indicator').textContent = state.labels.length;
+            saveSession();
         }
 
         function updateUI() {
